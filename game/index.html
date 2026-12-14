@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Banner — a turn-based tactics game</title>
+<style>
+  :root {
+    --ink: #f3e9d2; --muted: #b8a888; --panel: #241b2e; --panel2: #2e2238;
+    --line: #4a3a56; --ember: #ffb347; --ember2: #f0734a; --blood: #ff5d73;
+    --good: #95d5b2; --blue: #6aa8ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(1200px 700px at 50% -10%, #3a2745 0%, #17121f 55%, #100c16 100%);
+    color: var(--ink); font-family: Georgia, 'Times New Roman', serif;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 14px 10px 22px; user-select: none;
+  }
+  header { text-align: center; margin-bottom: 10px; }
+  h1 {
+    font-size: 34px; letter-spacing: 3px; font-variant: small-caps;
+    background: linear-gradient(180deg, #ffe9a8, #f0734a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-shadow: 0 2px 18px rgba(240,115,74,.25);
+  }
+  .tagline { color: var(--muted); font-style: italic; font-size: 14px; margin-top: 2px; }
+  #layout { display: flex; gap: 14px; align-items: flex-start; }
+  #board-wrap { position: relative; border: 3px solid var(--line); border-radius: 10px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 0 1px #120d18; overflow: hidden; }
+  canvas { display: block; background: #241b2e; cursor: pointer; }
+  #banner {
+    position: absolute; inset: auto 0 42% 0; text-align: center; pointer-events: none;
+    font-size: 44px; letter-spacing: 4px; font-variant: small-caps; font-weight: bold;
+    opacity: 0; transform: scale(.92); transition: opacity .25s, transform .25s;
+    text-shadow: 0 3px 0 rgba(0,0,0,.6), 0 0 34px rgba(255,160,60,.55);
+  }
+  #banner.show { opacity: 1; transform: scale(1); }
+  #banner.player { color: #ffe9a8; } #banner.enemy { color: #ff8fa3; }
+  #banner.win { color: #b7f0c8; } #banner.lose { color: #ff5d73; }
+  aside { width: 330px; display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  #battle-title { font-size: 18px; font-variant: small-caps; letter-spacing: 1px; color: #ffe9a8; }
+  #battle-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  #army-counts { display: flex; justify-content: space-between; margin-top: 7px; font-size: 14px; }
+  .count-keepers { color: var(--ember); } .count-host { color: #c9a7ff; }
+  .order-label { font-variant: small-caps; letter-spacing: 2px; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .order-chip { display: flex; align-items: center; gap: 8px; padding: 3px 7px; border-radius: 6px; font-size: 14px; }
+  .order-chip.ready { background: rgba(255,179,71,.10); }
+  .order-chip.spent { opacity: .45; } .order-chip.host { color: #d8c8f0; }
+  .order-chip.selected { outline: 1.5px solid var(--ember); background: rgba(255,179,71,.18); }
+  .chip-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); flex: none; }
+  .chip-name { flex: 1; } .chip-hp { color: var(--muted); font-size: 12.5px; }
+  .order-divider { text-align: center; color: var(--muted); font-size: 12px; font-style: italic; margin: 5px 0 3px; }
+  .card-head { display: flex; gap: 10px; align-items: flex-start; }
+  .card-swatch { width: 26px; height: 26px; border-radius: 7px; border: 1.5px solid rgba(0,0,0,.55); flex: none; margin-top: 2px; }
+  .card-name { font-size: 18px; } .card-class { color: var(--ember); font-variant: small-caps; font-size: 15px; }
+  .card-role { color: var(--muted); font-size: 12.5px; font-style: italic; }
+  .card-hp { margin-left: auto; font-size: 21px; color: #ffe9a8; white-space: nowrap; }
+  .card-hp span { font-size: 12px; color: var(--muted); }
+  .hp-bar { height: 9px; background: #171020; border-radius: 5px; margin: 8px 0; overflow: hidden; }
+  .hp-fill { height: 100%; border-radius: 5px; transition: width .3s; }
+  .hp-fill.good { background: linear-gradient(90deg, #57a773, #95d5b2); }
+  .hp-fill.hurt { background: linear-gradient(90deg, #d99a2b, #ffc65c); }
+  .hp-fill.critical { background: linear-gradient(90deg, #c0392b, #ff5d73); }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 8px; font-size: 13.5px; }
+  .terrain-blurb, .card-empty span { color: var(--muted); font-size: 12.5px; font-style: italic; margin-top: 6px; }
+  .card-empty { color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .status-line { margin-top: 6px; font-size: 13.5px; color: #ffd166; }
+  .ability-box { margin-top: 8px; background: rgba(154,123,255,.12); border: 1px solid rgba(154,123,255,.4);
+    border-radius: 8px; padding: 7px 9px; font-size: 13px; }
+  .ability-box .cd { color: var(--muted); font-size: 12px; } .ability-box .cd.ready { color: var(--good); }
+  #forecast { border-color: #5a4632; } #forecast.armed { border-color: var(--ember); box-shadow: 0 0 18px rgba(255,160,60,.22); }
+  .forecast-empty { color: var(--muted); font-style: italic; font-size: 13.5px; }
+  .fc-title { font-size: 16px; } .fc-lethal { color: #fff; background: #c0392b; border-radius: 4px;
+    padding: 1px 6px; font-size: 12px; letter-spacing: 1px; margin-left: 6px; }
+  .fc-main { display: flex; align-items: baseline; gap: 10px; margin: 5px 0 2px; }
+  .fc-dmg { font-size: 34px; color: #ffd166; font-weight: bold; }
+  .fc-label { color: var(--muted); } .fc-hit { color: var(--blue); font-size: 17px; }
+  .fc-crit { color: #ff8fa3; font-size: 17px; }
+  .fc-hp { font-size: 14px; } .fc-counter { font-size: 14px; color: #ffb3c1; margin-top: 3px; }
+  .fc-counter.safe { color: var(--good); }
+  .fc-notes { color: var(--muted); font-size: 12.5px; font-style: italic; margin-top: 4px; }
+  .fc-confirm { color: var(--ember); font-size: 12.5px; margin-top: 7px; }
+  #actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 15px; cursor: pointer; color: var(--ink);
+    background: linear-gradient(180deg, #453259, #332544); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 14px; transition: filter .12s, transform .05s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.25); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: linear-gradient(180deg, #f59e4c, #d95f33); color: #2a1408; font-weight: bold; border-color: #ffb37a; }
+  #battle-log { min-height: 96px; font-size: 13.5px; line-height: 1.5; }
+  .log-line { color: var(--muted); } .log-line:first-child { color: var(--ink); }
+  .log-line.good { color: var(--good); } .log-line.bad { color: #ffb3c1; } .log-line.big { color: #ffd166; font-weight: bold; }
+  footer { margin-top: 12px; color: var(--muted); font-size: 13px; text-align: center; line-height: 1.6; }
+  kbd { background: #332544; border: 1px solid var(--line); border-bottom-width: 2.5px;
+    border-radius: 4px; padding: 0 5px; font-family: inherit; font-size: 12px; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(12,8,18,.78); display: none;
+    align-items: center; justify-content: center; z-index: 10; backdrop-filter: blur(2px);
+  }
+  .overlay.open { display: flex; }
+  .sheet {
+    width: 560px; max-width: 94vw; max-height: 92vh; overflow: auto; text-align: center;
+    background: linear-gradient(180deg, #332544, #211831); border: 1.5px solid var(--line);
+    border-radius: 14px; padding: 30px 36px; box-shadow: 0 30px 80px rgba(0,0,0,.65);
+  }
+  .sheet h2 { font-size: 34px; font-variant: small-caps; letter-spacing: 2px; color: #ffe9a8; margin-bottom: 8px; }
+  .sheet p { color: var(--muted); line-height: 1.55; font-size: 15px; margin: 8px 0; }
+  .sheet .roster { text-align: left; margin: 14px auto 4px; width: fit-content; line-height: 1.75; font-size: 14.5px; }
+  .diff-row { display: flex; gap: 10px; justify-content: center; margin: 16px 0 6px; }
+  .diff-row button.sel { outline: 2px solid var(--ember); filter: brightness(1.3); }
+  .sheet .big-btn { font-size: 19px; padding: 12px 30px; margin-top: 14px; }
+  .sheet table { margin: 12px auto; border-collapse: collapse; font-size: 14px; text-align: left; }
+  .sheet td { padding: 4px 14px 4px 0; color: var(--muted); } .sheet td:first-child { color: var(--ink); }
+  #result-stats { font-size: 16px; color: #ffe9a8; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏮 Emberfall Banner</h1>
+  <div class="tagline">Five lantern-keepers hold the dusk roads against the shadow host.</div>
+</header>
+
+<div id="layout">
+  <div id="board-wrap">
+    <canvas id="board" width="792" height="576"></canvas>
+    <div id="banner" class="banner player"></div>
+  </div>
+  <aside>
+    <div class="panel">
+      <div id="battle-title">—</div>
+      <div id="battle-sub">—</div>
+      <div id="army-counts"></div>
+    </div>
+    <div class="panel" id="turn-order"></div>
+    <div class="panel" id="unit-card"></div>
+    <div class="panel" id="forecast"></div>
+    <div id="actions"></div>
+    <div class="panel" id="battle-log"></div>
+  </aside>
+</div>
+
+<footer>
+  Click a keeper → blue tile to move → red-ringed enemy for the forecast → click again to strike.
+  &nbsp; <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> cursor · <kbd>Enter</kbd> select · <kbd>Tab</kbd> next keeper ·
+  <kbd>E</kbd> end turn · <kbd>Esc</kbd> cancel · <kbd>H</kbd> help · <kbd>M</kbd> mute
+</footer>
+
+<div class="overlay" id="title-overlay">
+  <div class="sheet">
+    <h2>🏮 Emberfall Banner</h2>
+    <p>The sun went down a year ago and never quite came back. Now the shadow host
+       walks the old roads, and five lantern-keepers are all that stand between
+       the villages and the dark. Three battles. One banner. Keep the light lit.</p>
+    <div class="roster">
+      🛡 <b>Bram the Warden</b> — shield wall, guards allies<br>
+      🔱 <b>Sella the Lancer</b> — reach-2 spear, skewers lines<br>
+      🏹 <b>Ivo the Pyre Archer</b> — range 2–3, rains ember<br>
+      🏮 <b>Mira the Mender</b> — heals and cleanses<br>
+      🔨 <b>Tobin the Runesmith</b> — knockback hammer; rivers are weapons
+    </div>
+    <p>Forests grant evasion, hills extend a bow, forts heal, and every forecast
+       shows damage, hit, crit and the counterattack <i>before</i> you commit.</p>
+    <div class="diff-row" id="diff-row"></div>
+    <button class="primary big-btn" id="start-btn">Light the lanterns</button>
+    <p style="font-size:13px">Mouse + keyboard · sound on for the full dusk · plays offline</p>
+  </div>
+</div>
+
+<div class="overlay" id="help-overlay">
+  <div class="sheet">
+    <h2>How to hold the road</h2>
+    <table>
+      <tr><td>Select / move / strike</td><td>Click keeper → blue tile → enemy (forecast) → click again</td></tr>
+      <tr><td>Move + act</td><td>Each keeper may move once and act once, in any order</td></tr>
+      <tr><td>Ability</td><td>Button in the sidebar, then click a highlighted target</td></tr>
+      <tr><td>Keyboard</td><td>Arrows/WASD cursor · Enter select · Tab next · E end turn · Esc cancel</td></tr>
+      <tr><td>🌲 Pinewood</td><td>+20 evade, +1 defence, costs 2 to enter</td></tr>
+      <tr><td>⛰ Cinder Hill</td><td>+10 evade, +1 defence, bows shoot +1 range</td></tr>
+      <tr><td>🏮 Lantern Fort</td><td>+15 evade, +2 defence, heals 4 each turn</td></tr>
+      <tr><td>🌊 Blackwater</td><td>Impassable — but knockback can dunk enemies in it</td></tr>
+      <tr><td>Combos</td><td>Mark → burn · shield the archer · shove brutes into rivers</td></tr>
+    </table>
+    <button class="primary big-btn" id="help-close">Back to the watch</button>
+  </div>
+</div>
+
+<div class="overlay" id="result-overlay">
+  <div class="sheet">
+    <h2 id="result-title">Victory</h2>
+    <p id="result-text"></p>
+    <div id="result-stats"></div>
+    <button class="primary big-btn" id="result-btn">March on</button>
+    <p style="font-size:13px" id="result-hint"></p>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
