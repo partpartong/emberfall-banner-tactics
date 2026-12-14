@@ -1,0 +1,1 @@
+{"description":"Emberfall Banner — an original turn-based tactics game: five lantern-keepers hold the dusk roads against the shadow host.","license":"MIT","name":"emberfall-banner-tactics","private":true,"scripts":{"build":"mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts","serve":"python3 -m http.server 8080 --directory game"},"type":"module","version":"1.0.0"}
